@@ -3,13 +3,20 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "postinstall": "node scripts/copy-onnx-runtime.mjs",
+    "predev": "node scripts/copy-onnx-runtime.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/copy-onnx-runtime.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint"
   },
   "dependencies": {
+    "@heroui/react": "^3.2.6",
+    "@heroui/styles": "^3.2.6",
+    "lucide-react": "^1.48.0",
     "next": "16.3.6",
+    "onnxruntime-web": "1.29.0",
     "postcss": "^8.5.28",
     "react": "19.2.8",
     "react-dom": "19.2.8"
