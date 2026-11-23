@@ -19,6 +19,7 @@ import {
   navigationSections,
   type NavigationItem,
 } from "@/components/layouts/navigation";
+import { useAuth } from "@/modules/auth/auth-provider";
 
 const cx = (...classes: Array<string | false | null | undefined>) =>
   classes.filter(Boolean).join(" ");
@@ -173,6 +174,15 @@ function SidebarNavigation({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 function UserMenu({ compact = false }: { compact?: boolean }) {
+  const { user, signOut } = useAuth();
+  const initials = user?.name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase();
+
   return (
     <Dropdown>
       <Button
@@ -184,16 +194,16 @@ function UserMenu({ compact = false }: { compact?: boolean }) {
         variant="ghost"
       >
         <Avatar className="size-8 shrink-0 bg-blue-100 text-xs font-semibold text-blue-700">
-          <Avatar.Fallback>GF</Avatar.Fallback>
+          <Avatar.Fallback>{initials}</Avatar.Fallback>
         </Avatar>
         {!compact && (
           <>
             <span className="min-w-0 flex-1 text-left">
               <span className="block truncate text-xs font-semibold text-slate-800">
-                Gabriel Franco
+                {user?.name}
               </span>
               <span className="mt-0.5 block truncate text-[11px] font-normal text-slate-400">
-                Administrador
+                {user?.email}
               </span>
             </span>
             <ChevronRight aria-hidden="true" className="size-4 text-slate-400" />
@@ -210,7 +220,7 @@ function UserMenu({ compact = false }: { compact?: boolean }) {
             <Settings aria-hidden="true" className="size-4" />
             <Label>Configurações</Label>
           </Dropdown.Item>
-          <Dropdown.Item id="logout" textValue="Sair">
+          <Dropdown.Item id="logout" onAction={signOut} textValue="Sair">
             <LogOut aria-hidden="true" className="size-4" />
             <Label>Sair</Label>
           </Dropdown.Item>
