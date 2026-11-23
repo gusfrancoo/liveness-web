@@ -34,7 +34,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Integrações HTTP e estado remoto
 
-Axios e TanStack Query são as convenções para as futuras integrações com API, seguindo a organização do Wi-Fi e Vision. Ainda não estão instalados ou configurados neste projeto; a tela Face Privacy atual usa processamento local. Adicione a infraestrutura junto da primeira integração que precisar dela.
+Axios e TanStack Query são as convenções para integrações com API, seguindo a organização do Wi-Fi e Vision. Estão configurados para login e consulta do perfil: cliente em `lib/http`, QueryClient estável em `components/providers` e contratos em `modules/auth/services`. A tela Face Privacy continua usando processamento local.
+
+- A sessão atual usa JWT Bearer somente em memória. Não persista tokens em localStorage, sessionStorage ou cookies sem uma nova decisão de arquitetura. Recarregar a página exige novo login.
+- O provider de autenticação compartilha sessão e perfil; o layout de aplicação usa `ProtectedRoute`. A proteção visual não substitui a autorização do Spring.
 
 - Centralize o cliente Axios em infraestrutura compartilhada, com base URL configurável. Reutilize a mesma configuração nos serviços; não crie clientes independentes em componentes.
 - Centralize endpoints, verbos, parâmetros e tipos de entrada/saída em `services`. Páginas e componentes visuais não fazem chamadas HTTP diretamente.

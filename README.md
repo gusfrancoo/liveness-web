@@ -29,7 +29,53 @@ frame/máscara correspondentes, pixelização, margem, descarte após cancelamen
 e espera da inferência ao descartar recursos. Qualidade visual com rostos reais,
 webcam física e desempenho comparativo ainda precisam de validação.
 
-A integração com a API Python fica para a próxima etapa.
+A integração facial com a API Python permanece pendente.
+
+## Login
+
+`/login` autentica por email/senha na API Java. Após o login, o frontend consulta
+`GET /api/v1/users/me` para identificar a conta autenticada e abre a visão geral.
+O menu da conta exibe nome e email reais e permite sair. A opção “Meu perfil”
+permanece no popup existente, sem tela ou módulo de perfil nesta entrega.
+
+Configuração da API:
+
+```dotenv
+NEXT_PUBLIC_API_URL=http://localhost:8081/api/v1
+```
+
+Essa é a URL padrão. Para alterar, copie `.env.example` para `.env.local`, ajuste
+o endereço e reinicie o frontend. A variável é pública e não deve conter segredos.
+A API Java deve estar em execução e permitir a origem do frontend em
+`CORS_ALLOWED_ORIGINS` (padrão `http://localhost:3000`). Para configurar banco,
+chaves e administrador inicial, siga o README do projeto irmão
+`../portifolio-dev-api`. Não há cadastro público nem credenciais padrão.
+
+O cliente Axios é compartilhado em `lib/http/api-client.ts`. Os endpoints e tipos
+ficam em `modules/auth/services/auth-service.ts`. O TanStack Query gerencia a
+mutation de login e a consulta do perfil; o QueryClient é criado uma única vez no
+provider. O token vai explicitamente no header Bearer da consulta autenticada,
+sem alterar os defaults globais do Axios. A chave do perfil usa um identificador
+da sessão, sem incluir o JWT.
+
+A sessão e o JWT ficam somente em memória. Recarregar ou abrir outra aba exige
+novo login. Sair limpa sessão e cache do perfil e cancela consultas pendentes.
+A expiração informada pela API e um 401 na consulta autenticada encerram a sessão.
+Não há refresh token; logout local não revoga um JWT já emitido no backend.
+Erros de rede e 403 exibem ações para tentar novamente ou voltar ao login,
+sem liberar o conteúdo protegido ou simular dados.
+
+O layout `(app)` protege visão geral e Face Privacy. O bloqueio no cliente
+protege a navegação; a autorização dos dados continua sendo responsabilidade da
+API Java. Tela de perfil, captura facial e CRUD administrativo são itens posteriores,
+a implementar um de cada vez após a revisão do login.
+
+Validação em 23/11/2026: login com API real, credenciais inválidas, identificação
+da conta e logout observados no Chrome. Revisão visual do login em desktop
+(1280px), tablet (768px) e celular (390px), incluindo drawer e menu da conta.
+A automação foi interrompida com Escape antes
+da observação da expiração automática na interface. A API possui teste de JWT
+expirado; isso não substitui a observação do temporizador no navegador.
 
 ## Getting Started
 
