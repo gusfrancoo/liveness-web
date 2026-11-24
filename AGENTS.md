@@ -19,6 +19,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Mantenha o menu em drawer abaixo de `lg`. Ações devem quebrar ou empilhar sem criar rolagem horizontal; textos longos precisam quebrar dentro do espaço disponível.
 - Priorize hierarquia, alinhamento e densidade de sistema administrativo. Evite excesso de gradientes, brilhos, blur, sombras, ícones decorativos e textos vagos.
 - Use Tailwind nos componentes para layout, responsividade e estados. Reserve `app/globals.css` para importações, tema e estilos base.
+- Use `components/shared/input.tsx` nos campos de texto, email e senha. Ele centraliza a aparência sobre o Input do HeroUI; não replique estilos de input nos módulos nem os sobrescreva globalmente.
 - Rotas ficam pequenas em `app`; funcionalidades em `modules`; componentes compartilhados somente quando houver reutilização real.
 - Preserve acessibilidade, contraste, foco visível, teclado e semântica. Valide visualmente em navegador nas larguras mobile, tablet e desktop; lint e TypeScript não comprovam responsividade.
 

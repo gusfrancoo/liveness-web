@@ -35,8 +35,7 @@ A integração facial com a API Python permanece pendente.
 
 `/login` autentica por email/senha na API Java. Após o login, o frontend consulta
 `GET /api/v1/users/me` para identificar a conta autenticada e abre a visão geral.
-O menu da conta exibe nome e email reais e permite sair. A opção “Meu perfil”
-permanece no popup existente, sem tela ou módulo de perfil nesta entrega.
+O menu da conta exibe nome e email reais e permite sair.
 
 Configuração da API:
 
@@ -65,10 +64,27 @@ Não há refresh token; logout local não revoga um JWT já emitido no backend.
 Erros de rede e 403 exibem ações para tentar novamente ou voltar ao login,
 sem liberar o conteúdo protegido ou simular dados.
 
-O layout `(app)` protege visão geral e Face Privacy. O bloqueio no cliente
+O layout `(app)` protege visão geral, Meu perfil e Face Privacy. O bloqueio no cliente
 protege a navegação; a autorização dos dados continua sendo responsabilidade da
-API Java. Tela de perfil, captura facial e CRUD administrativo são itens posteriores,
-a implementar um de cada vez após a revisão do login.
+API Java. Captura facial e CRUD administrativo são itens posteriores.
+
+## Meu perfil
+
+A opção **Meu perfil** no popup da conta abre `/profile`, sem um novo item na
+sidebar. No celular, selecionar essa opção também fecha o drawer de navegação.
+A tela fica em `modules/auth/profile.tsx` e usa `PageHeader` e `ContentCard`.
+Segue a composição do perfil do Vision: menu local à esquerda e conteúdo à direita
+no desktop, empilhados em telas menores. As opções são **Dados do perfil**,
+**Trocar senha** e **Coleta facial**, com indicação da opção ativa.
+
+Nome, email e perfis vêm da consulta `/users/me` já gerenciada pelo
+`AuthProvider`; não há outra chamada ou cache para a tela. Carregamento, erros e
+ausência de sessão continuam sob responsabilidade do `ProtectedRoute` existente.
+O painel de dados usa avatar com iniciais e campos somente leitura, mantendo os
+perfil de acesso em uma linha compacta; códigos de permissões não são exibidos.
+Nesta etapa, troca de senha e coleta facial
+exibem sua disponibilidade futura, sem formulários, câmera ou chamadas de API.
+Edição de dados, troca de senha e captura facial serão implementadas separadamente.
 
 Validação em 23/11/2026: login com API real, credenciais inválidas, identificação
 da conta e logout observados no Chrome. Revisão visual do login em desktop
