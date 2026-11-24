@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
 import {
@@ -173,7 +173,14 @@ function SidebarNavigation({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-function UserMenu({ compact = false }: { compact?: boolean }) {
+function UserMenu({
+  compact = false,
+  onNavigate,
+}: {
+  compact?: boolean;
+  onNavigate?: () => void;
+}) {
+  const router = useRouter();
   const { user, signOut } = useAuth();
   const initials = user?.name
     .trim()
@@ -212,7 +219,14 @@ function UserMenu({ compact = false }: { compact?: boolean }) {
       </Button>
       <Dropdown.Popover className="min-w-56" placement="top start">
         <Dropdown.Menu aria-label="Opções da conta">
-          <Dropdown.Item id="profile" textValue="Meu perfil">
+          <Dropdown.Item
+            id="profile"
+            onAction={() => {
+              router.push("/profile");
+              onNavigate?.();
+            }}
+            textValue="Meu perfil"
+          >
             <UserRound aria-hidden="true" className="size-4" />
             <Label>Meu perfil</Label>
           </Dropdown.Item>
@@ -261,7 +275,7 @@ function MobileNavigation() {
                 </div>
                 <SidebarNavigation onNavigate={close} />
                 <div className="border-t border-slate-100 p-3">
-                  <UserMenu />
+                  <UserMenu onNavigate={close} />
                 </div>
               </>
             )}

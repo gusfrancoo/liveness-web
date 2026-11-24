@@ -1,12 +1,13 @@
 "use client";
 
-import { Button, Input, Label } from "@heroui/react";
+import { Button, Label } from "@heroui/react";
 import { useMutation } from "@tanstack/react-query";
 import { Eye, EyeOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { ContentCard } from "@/components/shared/content-card";
+import { Input } from "@/components/shared/input";
 import { PageHeader } from "@/components/shared/page-header";
 import { getApiErrorMessage } from "@/lib/http/api-error";
 import { useAuth } from "@/modules/auth/auth-provider";
