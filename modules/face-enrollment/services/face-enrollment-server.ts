@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 
 import { getApiStatus } from "@/lib/http/api-error";
 import { serverApiClient } from "@/lib/http/server-api-client";
+import { isFaceOperation } from "./face-operation-contract";
 
 const maxPhotoSize = 5 * 1024 * 1024;
 
@@ -19,9 +20,9 @@ function json(body: unknown, status: number, requestId?: string) {
   });
 }
 
-export async function enrollFace(request: Request) {
+async function authenticate(request: Request, requireOrigin: boolean) {
   const authUrl = new URL(process.env.AUTH_URL || process.env.NEXTAUTH_URL || request.url);
-  if (request.headers.get("origin") !== authUrl.origin || request.headers.get("sec-fetch-site") === "cross-site") {
+  if ((requireOrigin && request.headers.get("origin") !== authUrl.origin) || request.headers.get("sec-fetch-site") === "cross-site") {
     return json({ message: "Origem não permitida." }, 403);
   }
 
@@ -33,6 +34,28 @@ export async function enrollFace(request: Request) {
   });
   if (!token?.accessToken || !token.accessTokenExpiresAt || Date.now() >= token.accessTokenExpiresAt) {
     return json({ message: "Sessão ausente ou expirada." }, 401);
+  }
+
+  return token.accessToken;
+}
+
+function upstreamError(error: unknown) {
+  const upstreamStatus = getApiStatus(error);
+  const status = upstreamStatus && [400, 401, 403, 404, 409, 413, 415, 422, 502, 503, 504].includes(upstreamStatus)
+    ? upstreamStatus
+    : axios.isAxiosError(error) && error.code === "ECONNABORTED" ? 504 : 502;
+  const requestId: unknown = axios.isAxiosError(error) ? error.response?.headers["x-request-id"] : undefined;
+  return json({ message: "Não foi possível consultar ou registrar o processamento facial." }, status,
+    typeof requestId === "string" ? requestId : undefined);
+}
+
+export async function enrollFace(request: Request) {
+  const accessToken = await authenticate(request, true);
+  if (accessToken instanceof NextResponse) return accessToken;
+
+  const requestKey = request.headers.get("idempotency-key");
+  if (requestKey && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestKey)) {
+    return json({ message: "Identificador de envio inválido." }, 400);
   }
 
   if (Number(request.headers.get("content-length")) > 6 * 1024 * 1024) {
@@ -57,23 +80,36 @@ export async function enrollFace(request: Request) {
   upload.append("selfie", selfie, selfie.type === "image/png" ? "selfie.png" : "selfie.jpg");
   try {
     const { data, status, headers } = await serverApiClient.post<unknown>("/users/me/face", upload, {
-      headers: { Authorization: `Bearer ${token.accessToken}` },
+      headers: { Authorization: `Bearer ${accessToken}`, ...(requestKey ? { "Idempotency-Key": requestKey } : {}) },
       signal: request.signal,
-      timeout: 75_000,
+      timeout: 20_000,
     });
-    if (status !== 201 || typeof data !== "object" || data === null ||
-        !("identifier" in data) || typeof data.identifier !== "string" || !data.identifier.trim()) {
+    if (status !== 202 || !isFaceOperation(data)) {
       return json({ message: "A API retornou uma resposta de cadastro inválida." }, 502);
     }
     const requestId: unknown = headers["x-request-id"];
-    return json({ identifier: data.identifier }, 201, typeof requestId === "string" ? requestId : undefined);
+    return json(data, 202, typeof requestId === "string" ? requestId : undefined);
   } catch (error: unknown) {
-    const upstreamStatus = getApiStatus(error);
-    const status = upstreamStatus && [400, 401, 403, 413, 415, 422, 502, 503, 504].includes(upstreamStatus)
-      ? upstreamStatus
-      : axios.isAxiosError(error) && error.code === "ECONNABORTED" ? 504 : 502;
-    const requestId: unknown = axios.isAxiosError(error) ? error.response?.headers["x-request-id"] : undefined;
-    return json({ message: "Não foi possível concluir o cadastro facial." }, status,
-      typeof requestId === "string" ? requestId : undefined);
+    return upstreamError(error);
+  }
+}
+
+export async function getFaceOperation(request: Request, operationId: string) {
+  const accessToken = await authenticate(request, false);
+  if (accessToken instanceof NextResponse) return accessToken;
+
+  if (operationId !== "latest" && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(operationId)) {
+    return json({ message: "Identificador de operação inválido." }, 400);
+  }
+
+  try {
+    const { data, headers } = await serverApiClient.get<unknown>(`/users/me/face/operations/${operationId}`, {
+      headers: { Authorization: `Bearer ${accessToken}` }, signal: request.signal,
+    });
+    if (!isFaceOperation(data)) return json({ message: "Resposta de processamento inválida." }, 502);
+    const requestId: unknown = headers["x-request-id"];
+    return json(data, 200, typeof requestId === "string" ? requestId : undefined);
+  } catch (error: unknown) {
+    return upstreamError(error);
   }
 }

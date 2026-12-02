@@ -1,13 +1,12 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
 import { ContentCard } from "@/components/shared/content-card";
 import { getApiStatus } from "@/lib/http/api-error";
 import { useAuth } from "@/modules/auth/auth-provider";
-import { sendFacePhoto } from "@/modules/face-enrollment/services/face-enrollment-service";
+import { useFaceProcessing } from "@/modules/face-enrollment/use-face-processing";
 import { usePhotoCapture } from "@/modules/face-enrollment/use-photo-capture";
 
 function getSendError(error: unknown) {
@@ -19,6 +18,8 @@ function getSendError(error: unknown) {
       return "Sua sessão não foi aceita. Entre novamente para enviar a foto.";
     case 403:
       return "Sua conta não tem permissão para enviar a foto.";
+    case 409:
+      return "Já existe um cadastro em acompanhamento. Consulte o andamento abaixo.";
     case 413:
       return "A foto excede o tamanho aceito pela API.";
     case 415:
@@ -37,27 +38,25 @@ export function FaceEnrollment() {
   const canRegister = Boolean(user?.permissions.includes("faces:register"));
   const { videoRef, photo, previewUrl, error, isStarting, isReady, startCamera: openCamera, stopCamera, capturePhoto, markReady } = usePhotoCapture();
   const requestRef = useRef<AbortController | null>(null);
-  const mutation = useMutation({
-    mutationFn: sendFacePhoto,
-    retry: false,
-    gcTime: 0,
-    onError: (error) => {
-      if (getApiStatus(error) === 401) retryProfile();
-    },
-  });
+  const requestKeyRef = useRef<string | null>(null);
+  const { mutation, operationQuery, operation, processing, unknown, autoPaused, canSend } =
+    useFaceProcessing(user?.id, hasSession && canRegister, retryProfile);
+  const busy = mutation.isPending || processing;
 
   useEffect(() => () => requestRef.current?.abort(), []);
 
   function startCamera() {
+    requestKeyRef.current = null;
     mutation.reset();
     void openCamera();
   }
 
   function sendPhoto() {
-    if (!hasSession || !canRegister || !photo || mutation.isPending || mutation.isSuccess) return;
+    if (!canSend || !photo || mutation.isSuccess) return;
     const controller = new AbortController();
     requestRef.current = controller;
-    mutation.mutate({ photo, signal: controller.signal });
+    requestKeyRef.current ??= crypto.randomUUID();
+    mutation.mutate({ photo, signal: controller.signal, requestKey: requestKeyRef.current });
   }
 
   return (
@@ -91,16 +90,16 @@ export function FaceEnrollment() {
         <div className="flex flex-wrap gap-3 [&>button]:w-full sm:[&>button]:w-auto">
           {photo ? (
             <>
-              <Button isDisabled={mutation.isPending} onPress={startCamera} variant="secondary">
+              <Button isDisabled={busy || unknown} onPress={startCamera} variant="secondary">
                 Tirar outra foto
               </Button>
-              <Button isDisabled={!hasSession || !canRegister || mutation.isPending || mutation.isSuccess} onPress={sendPhoto}>
+              <Button isDisabled={!canSend || mutation.isSuccess} onPress={sendPhoto}>
                 {mutation.isPending ? "Enviando foto…" : "Enviar foto"}
               </Button>
             </>
           ) : (
             <>
-              {!isReady && !isStarting && <Button onPress={startCamera}>Abrir câmera</Button>}
+              {!isReady && !isStarting && <Button isDisabled={!canSend} onPress={startCamera}>Abrir câmera</Button>}
               {isReady && <Button onPress={() => void capturePhoto()}>Tirar foto</Button>}
               {(isReady || isStarting) && (
                 <Button onPress={stopCamera} variant="secondary">Fechar câmera</Button>
@@ -109,11 +108,42 @@ export function FaceEnrollment() {
           )}
         </div>
         {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</p>}
-        {mutation.isError && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{getSendError(mutation.error)}</p>}
-        {mutation.isSuccess && (
+        {mutation.isError && !processing && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{getSendError(mutation.error)}</p>}
+        {canRegister && operationQuery.isPending && <p className="text-sm text-slate-600" role="status">Consultando seu último cadastro…</p>}
+        {processing && (
+          <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-800" role="status">
+            {operation?.status === "PENDING"
+              ? "Foto recebida. Aguardando o início do processamento…"
+              : "Estamos preparando seu cadastro facial. Você pode sair desta tela e acompanhar ao voltar."}
+          </p>
+        )}
+        {operation?.status === "COMPLETED" && (
           <div className="space-y-1 rounded-lg bg-blue-50 p-3 text-sm text-blue-800" role="status">
             <p>Cadastro facial concluído.</p>
-            <p className="break-all">Identificador: {mutation.data.identifier}</p>
+            <p className="break-all">Identificador: {operation.identifier}</p>
+          </div>
+        )}
+        {operation?.status === "FAILED" && (
+          <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">
+            {operation.errorCode === "FACE_PERMISSION_REVOKED"
+              ? "O cadastro foi interrompido porque sua conta não tem mais permissão para cadastrar a face."
+              : "A foto não foi aceita no processamento. Tire outra foto e tente novamente."}
+          </p>
+        )}
+        {unknown && (
+          <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status">
+            Não foi possível confirmar o resultado. O cadastro pode ter sido salvo.
+            Precisamos conferir o processamento antes de permitir outro envio.
+          </p>
+        )}
+        {(operationQuery.isError || autoPaused) && (
+          <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status">
+            <p>{autoPaused
+              ? "O acompanhamento automático foi pausado. Isso não cancela o processamento."
+              : "Não foi possível atualizar o andamento. Isso não significa que o cadastro falhou."}</p>
+            <Button isDisabled={operationQuery.isFetching} onPress={() => void operationQuery.refetch()} variant="secondary">
+              Consultar novamente
+            </Button>
           </div>
         )}
         {!canRegister && (

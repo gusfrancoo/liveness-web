@@ -150,16 +150,36 @@ enviados identificadores de conta, nome ou empresa pelo navegador.
 O Java exige `faces:register` e aceita JPEG/PNG de até 5 MB. O Next verifica
 origem, sessão, tamanho e tipo antes de encaminhar somente a foto; autorização
 e identidade são verificadas novamente pelo Java. O botão de envio fica
-desabilitado para contas sem essa permissão. O sucesso é `201` com
-`{"identifier":"..."}`; o identificador aparece na tela para conferir o Milvus.
+desabilitado para contas sem essa permissão. O recebimento retorna `202` com
+`operationId` e status. Isso confirma que a operação foi persistida, sem afirmar
+que o cadastro já terminou. O identificador facial aparece quando o status for
+`COMPLETED`, após a confirmação do Python.
 
-Não há reenvio automático, atualização de cadastros anteriores ou idempotência.
-Após sucesso, o botão de envio da mesma foto fica desabilitado. Em falha sem
-confirmação, confira o resultado antes de reenviar, pois o cadastro pode ter
-ocorrido. Timeout no navegador: 90 segundos; Next → Java: 75 segundos,
-acomodando o processamento Python e o timeout Java de até 60 segundos.
+Não há reenvio automático nem atualização de cadastros anteriores. Cada foto usa
+uma `Idempotency-Key`: repetir o mesmo envio recupera a operação existente. O
+Java mantém uma operação ativa por conta e processa a fila em outra thread.
 
-Validação em 02/12/2026: lint, TypeScript e build passaram. No Chrome headless,
+`use-face-processing.ts` consulta a última operação ao abrir a seção e usa
+TanStack Query para acompanhar `PENDING`/`PROCESSING`. Os intervalos-base aumentam
+de 5 para 10 e 15 segundos, com variação de 10%; pausa em aba oculta, estados finais
+ou falta de autorização. Após 15 minutos de idade da operação, oferece consulta
+manual. Falha na consulta não significa falha no cadastro. F5 recupera o estado
+do servidor, sem armazenar foto ou token no storage.
+
+`UNKNOWN` significa que o Python pode ter salvado, mas o resultado não pôde ser
+confirmado. Nesse caso, outro envio fica bloqueado até conferir o resultado.
+A conciliação administrativa ainda não possui uma tela ou endpoint próprio.
+O upload tem timeout de 30 segundos no navegador e 20 segundos entre Next e Java;
+esses limites não abrangem a espera do worker pelo Python, cujo padrão é 10 minutos.
+
+Validação do fluxo assíncrono em 02/12/2026: TypeScript, lint e build passaram;
+4 testes da política de polling passaram com
+`node --test modules/face-enrollment/face-operation-polling.test.mjs`.
+O backend passou 26 testes com PostgreSQL Testcontainers e Python representado
+por um servidor HTTP de teste. Não houve validação visual, câmera física ou
+inferência real/Milvus nesta entrega. Reinicie o Java para aplicar a migration V4.
+
+Validação da versão síncrona anterior em 02/12/2026: lint, TypeScript e build passaram. No Chrome headless,
 com câmera sintética e Java simulado, foram conferidos multipart, Bearer apenas
 no servidor, sucesso 201/identificador, ausência de reenvio automático, erros
 400/401/403/413/415/422/502/503/504 e rejeição de resposta inválida. Revisão visual
