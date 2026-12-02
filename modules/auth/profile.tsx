@@ -7,6 +7,7 @@ import { ContentCard } from "@/components/shared/content-card";
 import { PageHeader } from "@/components/shared/page-header";
 import { useAuth } from "@/modules/auth/auth-provider";
 import { ProfileDetails } from "@/modules/auth/partials/profile-details";
+import { FaceEnrollment } from "@/modules/face-enrollment/face-enrollment";
 
 const profileSections = [
   { id: "details", label: "Dados do perfil", icon: UserRound },
@@ -72,13 +73,7 @@ export default function Profile() {
               </p>
             </ContentCard>
           )}
-          {currentSection === "face" && (
-            <ContentCard title="Coleta facial">
-              <p className="text-sm leading-6 text-slate-600">
-                A coleta da sua face será disponibilizada em uma próxima etapa.
-              </p>
-            </ContentCard>
-          )}
+          {currentSection === "face" && <FaceEnrollment />}
         </div>
       </div>
     </div>

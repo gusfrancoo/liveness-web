@@ -29,7 +29,7 @@ frame/máscara correspondentes, pixelização, margem, descarte após cancelamen
 e espera da inferência ao descartar recursos. Qualidade visual com rostos reais,
 webcam física e desempenho comparativo ainda precisam de validação.
 
-A integração facial com a API Python permanece pendente.
+A coleta facial por foto usa um fluxo separado, em **Meu perfil → Coleta facial**.
 
 ## Login
 
@@ -113,7 +113,8 @@ os cookies Secure/HttpOnly/SameSite=Lax e o login/perfil com Java real.
 
 O layout `(app)` protege visão geral, Meu perfil e Face Privacy. O bloqueio no cliente
 protege a navegação; a autorização dos dados continua sendo responsabilidade da
-API Java. Captura facial e CRUD administrativo são itens posteriores.
+API Java. A coleta facial por foto está integrada ao Java. Comparação facial,
+prova de vida e CRUD administrativo continuam pendentes.
 
 ## Meu perfil
 
@@ -129,9 +130,45 @@ Nome, email e perfis vêm da consulta `/users/me` já gerenciada pelo
 ausência de sessão continuam sob responsabilidade do `ProtectedRoute` existente.
 O painel de dados usa avatar com iniciais e campos somente leitura, mantendo os
 perfil de acesso em uma linha compacta; códigos de permissões não são exibidos.
-Nesta etapa, troca de senha e coleta facial
-exibem sua disponibilidade futura, sem formulários, câmera ou chamadas de API.
-Edição de dados, troca de senha e captura facial serão implementadas separadamente.
+Troca de senha ainda exibe sua disponibilidade futura. Edição de dados e troca
+de senha serão implementadas separadamente.
+
+### Coleta facial por foto
+
+Em **Meu perfil → Coleta facial**, abra a câmera, tire uma foto e revise a imagem.
+Use **Tirar outra foto** para refazer a captura. A câmera exige localhost ou HTTPS
+e permissão do navegador; ela é liberada após a captura ou ao sair da seção.
+A foto JPEG permanece apenas em memória no navegador até o envio explícito.
+Esta etapa não inclui detecção facial no navegador nem prova de vida.
+
+O módulo `modules/face-enrollment` usa Axios e TanStack Query para enviar
+`multipart/form-data`, campo `selfie`, para `POST /api/users/me/face` no Next.
+O handler usa `getToken` do Auth.js para ler o token interno no servidor e
+encaminha a foto com Bearer para `POST /api/v1/users/me/face` no Java. Não são
+enviados identificadores de conta, nome ou empresa pelo navegador.
+
+O Java exige `faces:register` e aceita JPEG/PNG de até 5 MB. O Next verifica
+origem, sessão, tamanho e tipo antes de encaminhar somente a foto; autorização
+e identidade são verificadas novamente pelo Java. O botão de envio fica
+desabilitado para contas sem essa permissão. O sucesso é `201` com
+`{"identifier":"..."}`; o identificador aparece na tela para conferir o Milvus.
+
+Não há reenvio automático, atualização de cadastros anteriores ou idempotência.
+Após sucesso, o botão de envio da mesma foto fica desabilitado. Em falha sem
+confirmação, confira o resultado antes de reenviar, pois o cadastro pode ter
+ocorrido. Timeout no navegador: 90 segundos; Next → Java: 75 segundos,
+acomodando o processamento Python e o timeout Java de até 60 segundos.
+
+Validação em 02/12/2026: lint, TypeScript e build passaram. No Chrome headless,
+com câmera sintética e Java simulado, foram conferidos multipart, Bearer apenas
+no servidor, sucesso 201/identificador, ausência de reenvio automático, erros
+400/401/403/413/415/422/502/503/504 e rejeição de resposta inválida. Revisão visual
+em 390px, 768px e 1440px, sem rolagem horizontal. Com Java real na porta 8081,
+foram confirmadas captura e recusa 403: a conta de revisão ainda não possuía
+`faces:register`. Também passaram as recusas de origem, formato, tamanho e sessão.
+Para validar persistência real, aplicar a migration V3 no banco usado pela API,
+reiniciar o Java e enviar uma foto com rosto pelo perfil, conferindo o identificador
+no Milvus. Câmera física e persistência real não foram validadas nesta entrega.
 
 Validação em 23/11/2026: login com API real, credenciais inválidas, identificação
 da conta e logout observados no Chrome. Revisão visual do login em desktop
