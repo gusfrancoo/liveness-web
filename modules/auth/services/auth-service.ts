@@ -10,6 +10,7 @@ export type UserResponse = {
   name: string;
   email: string;
   roles: string[];
+  faceCollected: boolean;
   permissions: string[];
 };
 

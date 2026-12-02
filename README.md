@@ -135,6 +135,16 @@ de senha serão implementadas separadamente.
 
 ### Coleta facial por foto
 
+O perfil inclui `faceCollected`, exibido como **Face coletada** ou **Face não coletada**
+em Dados do perfil e na seção de coleta. A flag só é marcada após o Java receber
+confirmação de sucesso do Python. Pendente, falha e resultado desconhecido não
+marcam a coleta nem apagam uma confirmação anterior. Esse estado independe da
+origem da captura, permitindo usar a mesma flag com prova de vida futuramente.
+Quando o polling observa a conclusão, o frontend atualiza o perfil pelo Auth.js;
+ao abrir Dados do perfil ainda não coletado, atualiza uma vez para recuperar uma
+conclusão ocorrida fora da tela. A migration V5 recupera operações concluídas
+existentes; cadastros antigos somente no Milvus exigem conciliação.
+
 Em **Meu perfil → Coleta facial**, abra a câmera, tire uma foto e revise a imagem.
 Use **Tirar outra foto** para refazer a captura. A câmera exige localhost ou HTTPS
 e permissão do navegador; ela é liberada após a captura ou ao sair da seção.

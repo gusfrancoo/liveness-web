@@ -39,9 +39,16 @@ export function FaceEnrollment() {
   const { videoRef, photo, previewUrl, error, isStarting, isReady, startCamera: openCamera, stopCamera, capturePhoto, markReady } = usePhotoCapture();
   const requestRef = useRef<AbortController | null>(null);
   const requestKeyRef = useRef<string | null>(null);
+  const refreshedOperationRef = useRef<string | null>(null);
   const { mutation, operationQuery, operation, processing, unknown, autoPaused, canSend } =
     useFaceProcessing(user?.id, hasSession && canRegister, retryProfile);
   const busy = mutation.isPending || processing;
+
+  useEffect(() => {
+    if (operation?.status !== "COMPLETED" || user?.faceCollected || refreshedOperationRef.current === operation.operationId) return;
+    refreshedOperationRef.current = operation.operationId;
+    retryProfile();
+  }, [operation?.operationId, operation?.status, user?.faceCollected, retryProfile]);
 
   useEffect(() => () => requestRef.current?.abort(), []);
 
@@ -62,6 +69,9 @@ export function FaceEnrollment() {
   return (
     <ContentCard title="Coleta facial">
       <div className="space-y-4">
+        <p className="text-sm font-medium text-slate-700" role="status">
+          {user?.faceCollected ? "Sua face já está coletada." : "Sua face ainda não foi coletada."}
+        </p>
         <p className="text-sm leading-6 text-slate-600">
           Posicione apenas seu rosto na câmera, em um ambiente iluminado. Tire uma
           foto e confira a imagem antes de enviá-la para o cadastro facial.

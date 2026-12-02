@@ -1,12 +1,24 @@
 "use client";
 
 import { Avatar, Label, TextField } from "@heroui/react";
+import { useEffect, useRef } from "react";
 
 import { ContentCard } from "@/components/shared/content-card";
 import { Input } from "@/components/shared/input";
 import type { UserResponse } from "@/modules/auth/services/auth-service";
+import { useAuth } from "@/modules/auth/auth-provider";
 
 export function ProfileDetails({ user }: { user: UserResponse }) {
+  const { retryProfile } = useAuth();
+  const refreshedAccountRef = useRef<string | null>(null);
+
+  // A coleta pode ter terminado enquanto esta secao estava fechada.
+  useEffect(() => {
+    if (user.faceCollected || refreshedAccountRef.current === user.id) return;
+    refreshedAccountRef.current = user.id;
+    retryProfile();
+  }, [user.id, user.faceCollected, retryProfile]);
+
   const initials = user.name
     .trim()
     .split(/\s+/)
@@ -41,7 +53,7 @@ export function ProfileDetails({ user }: { user: UserResponse }) {
           </TextField>
         </div>
 
-        <dl className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-slate-200 pt-4 text-sm">
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-3 border-t border-slate-200 pt-4 text-sm">
           <dt className="text-slate-500">Perfil de acesso</dt>
           <dd className="min-w-0">
             {user.roles.length > 0 ? (
@@ -58,6 +70,12 @@ export function ProfileDetails({ user }: { user: UserResponse }) {
             ) : (
               <span className="text-slate-500">Nenhum perfil atribuído.</span>
             )}
+          </dd>
+          <dt className="text-slate-500">Coleta facial</dt>
+          <dd className="min-w-0">
+            <span className={`inline-block rounded-md px-2 py-1 text-xs font-medium ${user.faceCollected ? "bg-blue-50 text-blue-800" : "bg-slate-100 text-slate-600"}`}>
+              {user.faceCollected ? "Face coletada" : "Face não coletada"}
+            </span>
           </dd>
         </dl>
       </div>
