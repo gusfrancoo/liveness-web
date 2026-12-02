@@ -16,27 +16,27 @@ import { login } from "@/modules/auth/services/auth-service";
 
 export default function Login() {
   const router = useRouter();
-  const { hasSession, user, error, sessionExpired, startSession } = useAuth();
+  const { hasSession, user, error, isLoading, sessionExpired, startSession } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const mutation = useMutation({
     mutationFn: login,
     gcTime: 0,
-    onSuccess: (response) => {
-      startSession(response);
+    onSuccess: () => {
+      startSession();
       mutation.reset();
     },
   });
 
   useEffect(() => {
-    if (hasSession && user && !error) {
+    if (hasSession && user && !error && !isLoading) {
       router.replace("/");
     }
-  }, [hasSession, user, error, router]);
+  }, [hasSession, user, error, isLoading, router]);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (mutation.isPending || hasSession) {
+    if (mutation.isPending || hasSession || isLoading) {
       return;
     }
 
@@ -61,7 +61,7 @@ export default function Login() {
         description="Acesse sua conta para entrar no portfólio."
       />
       <ContentCard title="Acessar conta">
-        {hasSession ? (
+        {hasSession || isLoading || error ? (
           <SessionFeedback />
         ) : (
           <form className="space-y-5" onSubmit={handleSubmit}>
@@ -110,7 +110,7 @@ export default function Login() {
             </div>
             {mutation.isError && (
               <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
-                {getApiErrorMessage(mutation.error)}
+                {mutation.error instanceof Error ? mutation.error.message : getApiErrorMessage(mutation.error)}
               </p>
             )}
             <Button className="w-full" isDisabled={mutation.isPending} type="submit">

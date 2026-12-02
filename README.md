@@ -33,36 +33,83 @@ A integração facial com a API Python permanece pendente.
 
 ## Login
 
-`/login` autentica por email/senha na API Java. Após o login, o frontend consulta
-`GET /api/v1/users/me` para identificar a conta autenticada e abre a visão geral.
+`/login` autentica por email/senha passando pelo servidor Next, que chama a API
+Java. O Next consulta `GET /api/v1/users/me` para identificar a conta autenticada.
 O menu da conta exibe nome e email reais e permite sair.
 
 Configuração da API:
 
 ```dotenv
-NEXT_PUBLIC_API_URL=http://localhost:8081/api/v1
+JAVA_API_URL=http://localhost:8081/api/v1
+AUTH_URL=http://localhost:3000
+AUTH_SECRET=generate-a-random-secret
 ```
 
 Essa é a URL padrão. Para alterar, copie `.env.example` para `.env.local`, ajuste
-o endereço e reinicie o frontend. A variável é pública e não deve conter segredos.
-A API Java deve estar em execução e permitir a origem do frontend em
-`CORS_ALLOWED_ORIGINS` (padrão `http://localhost:3000`). Para configurar banco,
-chaves e administrador inicial, siga o README do projeto irmão
+o endereço e reinicie o frontend. Essas variáveis são lidas no servidor Next.
+`AUTH_URL` é a URL pública do frontend; em produção, use HTTPS.
+`AUTH_SECRET` é um segredo aleatório exclusivo do ambiente, usado pelo Auth.js
+para proteger a sessão. Gere com `npx auth secret` e mantenha em `.env.local`
+ou no gerenciador de segredos do deploy. Não versione o valor. O ambiente local
+já possui um segredo gerado. Preserve-o para não invalidar sessões ao reiniciar.
+`JAVA_API_URL` deve ser acessível pelo servidor Next (em Docker, localhost aponta
+para o próprio container). `NEXT_PUBLIC_API_URL` é aceito apenas como compatibilidade
+no servidor, caso a configuração antiga ainda exista.
+A API Java deve estar em execução. Não é necessário habilitar cookies, SameSite
+ou `allowCredentials` no Java: as chamadas Next → Java usam Bearer e não dependem
+de CORS do navegador. Para configurar banco, chaves e administrador inicial, siga
+o README do projeto irmão
 `../portifolio-dev-api`. Não há cadastro público nem credenciais padrão.
 
-O cliente Axios é compartilhado em `lib/http/api-client.ts`. Os endpoints e tipos
-ficam em `modules/auth/services/auth-service.ts`. O TanStack Query gerencia a
-mutation de login e a consulta do perfil; o QueryClient é criado uma única vez no
-provider. O token vai explicitamente no header Bearer da consulta autenticada,
-sem alterar os defaults globais do Axios. A chave do perfil usa um identificador
-da sessão, sem incluir o JWT.
+### Acesso local de revisão
 
-A sessão e o JWT ficam somente em memória. Recarregar ou abrir outra aba exige
-novo login. Sair limpa sessão e cache do perfil e cancela consultas pendentes.
-A expiração informada pela API e um 401 na consulta autenticada encerram a sessão.
-Não há refresh token; logout local não revoga um JWT já emitido no backend.
-Erros de rede e 403 exibem ações para tentar novamente ou voltar ao login,
-sem liberar o conteúdo protegido ou simular dados.
+Credenciais registradas em 24/11/2026 para a conta de testes:
+
+- URL: http://localhost:3000/login
+- Email: `gfrancop@minsait.com`
+- Senha: `Cruzeiro2002@`
+- Perfil: `ADMIN`
+
+Esse acesso pertence ao banco de revisão `portfolio_review`, no container
+`portfolio-postgres`, com PostgreSQL na porta `55439` do host. A API Java deve
+estar em execução em `http://localhost:8081` e conectada a esse banco.
+Iniciar outro banco pelo Docker Compose não cria automaticamente essa conta.
+
+### Sessão e integração
+
+O NextAuth/Auth.js v5 gerencia cookie, CSRF, sessão e logout. A configuração em
+`modules/auth/auth.ts` usa Credentials para autenticar email/senha no Java e
+consultar `/users/me`. A única rota de autenticação é
+`app/api/auth/[...nextauth]/route.ts`, que exporta os handlers da biblioteca.
+O cliente Axios exclusivo do servidor está em `lib/http/server-api-client.ts`.
+O Java continua recebendo Bearer; o token Java não é devolvido na sessão pública.
+
+O Auth.js guarda a sessão em cookie criptografado, HttpOnly e SameSite=Lax,
+com Secure quando a URL usa HTTPS. O JWT Java permanece dentro dessa sessão,
+sem acesso por Context, localStorage, sessionStorage ou respostas ao navegador.
+O callback `session` expõe apenas perfil, prazo do token Java e eventual erro.
+
+`SessionProvider` e `useSession` restauram a sessão no F5 e sincronizam login/logout
+entre abas. O `AuthProvider` adapta esses dados para os componentes atuais e
+controla a expiração na interface. `refetchOnWindowFocus` está desativado.
+O callback `jwt` consulta o Java ao restaurar ou atualizar a sessão: um 401 ou o
+prazo expirado encerra a sessão; falha de rede e 403 mantêm o cookie e exibem erro
+com opção de tentar novamente. A autorização continua sendo responsabilidade Java.
+
+Login e logout usam `signIn`/`signOut` do Auth.js, incluindo sua proteção CSRF.
+Não há mais `session-server.ts` nem rotas manuais de login, sessão e logout.
+Embora o Auth.js possa renovar seu próprio cookie, o prazo do token Java é fixado
+no login e não é renovado na restauração. Não há refresh token; quando o JWT Java
+expira, é necessário novo login. O logout remove a sessão Auth.js e limpa o cache,
+mas não revoga um JWT já emitido no Java.
+
+Validação da integração Auth.js em 02/12/2026: lint, TypeScript e build passaram.
+No Chrome headless com Java real, passaram login válido/inválido, F5 em `/profile`,
+nova aba, prazo Java sem renovação, logout sincronizado entre abas, proteção CSRF,
+token Java expirado/rejeitado e sessão adulterada. Foi conferida a ausência de
+JWT Java na sessão pública, storage, JavaScript e headers do navegador.
+Em execução de produção com URL pública HTTPS configurada, foram conferidos
+os cookies Secure/HttpOnly/SameSite=Lax e o login/perfil com Java real.
 
 O layout `(app)` protege visão geral, Meu perfil e Face Privacy. O bloqueio no cliente
 protege a navegação; a autorização dos dados continua sendo responsabilidade da

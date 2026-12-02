@@ -1,27 +1,10 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSession } from "next-auth/react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
-import { getApiStatus } from "@/lib/http/api-error";
-import {
-  getProfile,
-  type LoginResponse,
-  type UserResponse,
-} from "@/modules/auth/services/auth-service";
-
-type Session = {
-  id: string;
-  accessToken: string;
-  expiresAt: number;
-};
+import { logout, type UserResponse } from "@/modules/auth/services/auth-service";
 
 type AuthContextValue = {
   hasSession: boolean;
@@ -29,100 +12,69 @@ type AuthContextValue = {
   isLoading: boolean;
   error: unknown;
   sessionExpired: boolean;
-  startSession: (response: LoginResponse) => void;
+  startSession: () => void;
   signOut: () => void;
   retryProfile: () => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-const authQueryKey = ["auth", "profile"] as const;
+const sessionErrors = {
+  Forbidden: new Error("Sua conta não tem permissão para consultar o perfil."),
+  Unavailable: new Error("Não foi possível consultar seu perfil na API. Tente novamente."),
+};
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const [session, setSession] = useState<Session | null>(null);
+  const { data: session, status, update } = useSession();
   const [sessionExpired, setSessionExpired] = useState(false);
-
-  const endSession = useCallback(
-    (expired: boolean) => {
-      setSession(null);
-      setSessionExpired(expired);
-      void queryClient.cancelQueries({ queryKey: authQueryKey });
-      queryClient.removeQueries({ queryKey: authQueryKey });
-    },
-    [queryClient],
-  );
-
-  const profile = useQuery({
-    queryKey: [...authQueryKey, session?.id ?? null],
-    queryFn: async ({ signal }) => {
-      if (!session) {
-        throw new Error("Sessão ausente.");
-      }
-
-      try {
-        return await getProfile(session.accessToken, signal);
-      } catch (error: unknown) {
-        if (!signal.aborted && getApiStatus(error) === 401) {
-          endSession(true);
-        }
-
-        throw error;
-      }
-    },
-    enabled: session !== null,
+  const logoutMutation = useMutation({
+    mutationFn: logout,
     retry: false,
-    gcTime: 0,
+    onSuccess: async () => {
+      await queryClient.cancelQueries();
+      queryClient.removeQueries();
+      setSessionExpired(false);
+    },
   });
+  const expiresAt = session?.expiresAt;
 
   useEffect(() => {
-    if (!session) {
-      return;
-    }
-
+    if (!expiresAt) return;
     const checkExpiration = () => {
-      if (Date.now() >= session.expiresAt) {
-        endSession(true);
+      if (Date.now() >= expiresAt) {
+        setSessionExpired(true);
+        void update();
       }
     };
-    const timeout = window.setTimeout(
-      checkExpiration,
-      Math.max(0, session.expiresAt - Date.now()),
-    );
-
+    const timeout = window.setTimeout(checkExpiration, Math.max(0, expiresAt - Date.now()));
     window.addEventListener("focus", checkExpiration);
     document.addEventListener("visibilitychange", checkExpiration);
-
     return () => {
       window.clearTimeout(timeout);
       window.removeEventListener("focus", checkExpiration);
       document.removeEventListener("visibilitychange", checkExpiration);
     };
-  }, [session, endSession]);
-
-  const startSession = (response: LoginResponse) => {
-    setSessionExpired(false);
-    setSession({
-      id: crypto.randomUUID(),
-      accessToken: response.accessToken,
-      expiresAt: Date.now() + response.expiresIn * 1_000,
-    });
-  };
+  }, [expiresAt, update]);
 
   return (
-    <AuthContext.Provider
-      value={{
-        hasSession: session !== null,
-        user: profile.data,
-        isLoading: session !== null && (profile.isPending || profile.isFetching),
-        error: profile.error,
-        sessionExpired,
-        startSession,
-        signOut: () => endSession(false),
-        retryProfile: () => {
-          void profile.refetch();
-        },
-      }}
-    >
+    <AuthContext.Provider value={{
+      hasSession: status === "authenticated" && !sessionExpired,
+      user: session?.error ? undefined : session?.user,
+      isLoading: status === "loading" || logoutMutation.isPending,
+      error: logoutMutation.error ?? (session?.error ? sessionErrors[session.error] : null),
+      sessionExpired,
+      startSession: () => {
+        setSessionExpired(false);
+        logoutMutation.reset();
+      },
+      signOut: () => {
+        if (!logoutMutation.isPending) logoutMutation.mutate();
+      },
+      retryProfile: () => {
+        logoutMutation.reset();
+        void update();
+      },
+    }}>
       {children}
     </AuthContext.Provider>
   );
@@ -130,10 +82,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export function useAuth() {
   const context = useContext(AuthContext);
-
-  if (!context) {
-    throw new Error("useAuth deve ser usado dentro de AuthProvider.");
-  }
-
+  if (!context) throw new Error("useAuth deve ser usado dentro de AuthProvider.");
   return context;
 }

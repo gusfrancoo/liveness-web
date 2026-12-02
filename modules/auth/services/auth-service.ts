@@ -1,14 +1,8 @@
-import { apiClient } from "@/lib/http/api-client";
+import { signIn, signOut } from "next-auth/react";
 
 export type LoginRequest = {
   email: string;
   password: string;
-};
-
-export type LoginResponse = {
-  tokenType: "Bearer";
-  accessToken: string;
-  expiresIn: number;
 };
 
 export type UserResponse = {
@@ -19,20 +13,25 @@ export type UserResponse = {
   permissions: string[];
 };
 
-export async function login(request: LoginRequest): Promise<LoginResponse> {
-  const { data } = await apiClient.post<LoginResponse>("/auth/login", request);
-
-  return data;
+export async function login(request: LoginRequest): Promise<void> {
+  let response;
+  try {
+    response = await signIn("credentials", { ...request, redirect: false });
+  } catch {
+    throw new Error("Não foi possível conectar ao serviço de autenticação. Tente novamente.");
+  }
+  if (response?.error) {
+    throw new Error(response.code === "credentials"
+      ? "Email ou senha inválidos."
+      : "Não foi possível autenticar agora. Verifique a disponibilidade da API.");
+  }
+  if (!response?.ok) throw new Error("Não foi possível concluir o login. Tente novamente.");
 }
 
-export async function getProfile(
-  accessToken: string,
-  signal: AbortSignal,
-): Promise<UserResponse> {
-  const { data } = await apiClient.get<UserResponse>("/users/me", {
-    signal,
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-
-  return data;
+export async function logout(): Promise<void> {
+  try {
+    await signOut({ redirect: false });
+  } catch {
+    throw new Error("Não foi possível encerrar a sessão. Tente novamente.");
+  }
 }

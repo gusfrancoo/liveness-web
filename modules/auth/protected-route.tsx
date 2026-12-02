@@ -8,13 +8,21 @@ import { SessionFeedback } from "@/modules/auth/partials/session-feedback";
 
 export function ProtectedRoute({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const { hasSession, user, error } = useAuth();
+  const { hasSession, user, error, isLoading } = useAuth();
 
   useEffect(() => {
-    if (!hasSession) {
+    if (!hasSession && !isLoading && !error) {
       router.replace("/login");
     }
-  }, [hasSession, router]);
+  }, [hasSession, isLoading, error, router]);
+
+  if (error || isLoading) {
+    return (
+      <main className="flex min-h-screen items-center justify-center p-4">
+        <SessionFeedback />
+      </main>
+    );
+  }
 
   if (!hasSession) {
     return (

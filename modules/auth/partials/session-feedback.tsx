@@ -19,7 +19,7 @@ export function SessionFeedback() {
   return (
     <div className="space-y-4">
       <p role="alert" className="text-sm text-red-700">
-        {getApiErrorMessage(error)}
+        {error instanceof Error ? error.message : getApiErrorMessage(error)}
       </p>
       <div className="flex flex-wrap gap-3">
         <Button onPress={retryProfile}>Tentar novamente</Button>
