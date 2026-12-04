@@ -43,6 +43,6 @@ export function useFaceProcessing(userId: string | undefined, enabled: boolean, 
     processing,
     unknown,
     autoPaused,
-    canSend: enabled && operationQuery.isSuccess && !processing && !unknown && !mutation.isPending && !operationQuery.isFetching,
+    canSend: enabled && operationQuery.isSuccess && !processing && !mutation.isPending && !operationQuery.isFetching,
   };
 }

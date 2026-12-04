@@ -29,14 +29,14 @@ export function ProfileDetails({ user }: { user: UserResponse }) {
 
   return (
     <ContentCard title="Dados do perfil">
-      <div className="space-y-6">
+      <div className="space-y-4">
         <div className="flex justify-center">
-          <Avatar className="size-20 bg-blue-100 text-2xl font-semibold text-blue-700">
+          <Avatar className="size-14 bg-blue-100 text-xl font-semibold text-blue-700">
             <Avatar.Fallback>{initials}</Avatar.Fallback>
           </Avatar>
         </div>
 
-        <div className="grid gap-6">
+        <div className="grid gap-4 sm:grid-cols-2">
           <TextField className="min-w-0" isReadOnly name="name" value={user.name}>
             <Label>Nome completo</Label>
             <Input className="min-w-0 w-full" />
@@ -53,7 +53,7 @@ export function ProfileDetails({ user }: { user: UserResponse }) {
           </TextField>
         </div>
 
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-3 border-t border-slate-200 pt-4 text-sm">
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 border-t border-slate-200 pt-3 text-sm">
           <dt className="text-slate-500">Perfil de acesso</dt>
           <dd className="min-w-0">
             {user.roles.length > 0 ? (

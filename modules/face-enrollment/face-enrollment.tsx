@@ -1,7 +1,8 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { useEffect, useRef } from "react";
+import { BadgeCheck, CircleHelp, LoaderCircle } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 import { ContentCard } from "@/components/shared/content-card";
 import { getApiStatus } from "@/lib/http/api-error";
@@ -40,9 +41,36 @@ export function FaceEnrollment() {
   const requestRef = useRef<AbortController | null>(null);
   const requestKeyRef = useRef<string | null>(null);
   const refreshedOperationRef = useRef<string | null>(null);
+  const [captureSession, setCaptureSession] = useState<{ previousOperationId: string | null } | null>(null);
   const { mutation, operationQuery, operation, processing, unknown, autoPaused, canSend } =
     useFaceProcessing(user?.id, hasSession && canRegister, retryProfile);
   const busy = mutation.isPending || processing;
+  const collected = Boolean(user?.faceCollected || operation?.status === "COMPLETED");
+  const collecting = captureSession !== null && captureSession.previousOperationId === (operation?.operationId ?? null);
+  const checking = canRegister && operationQuery.isPending;
+  const statusView = mutation.isPending
+    ? { icon: LoaderCircle, title: "Enviando foto", description: "Estamos enviando sua foto para iniciar o cadastro facial.", loading: true }
+    : processing
+      ? {
+        icon: LoaderCircle,
+        title: "Coleta em processamento",
+        description: operation?.status === "PENDING"
+          ? "Sua foto foi recebida e está aguardando processamento. Você pode sair desta tela e acompanhar ao voltar."
+          : "Estamos processando sua foto. Você pode sair desta tela e acompanhar o resultado ao voltar.",
+        loading: true,
+      }
+      : unknown && !collecting
+        ? { icon: CircleHelp, title: "Não foi possível confirmar a coleta", description: "O resultado da tentativa anterior não pôde ser confirmado. Refaça a coleta para tirar e enviar uma nova foto.", loading: false }
+        : checking
+          ? { icon: LoaderCircle, title: "Consultando cadastro", description: "Estamos consultando o status do seu cadastro facial.", loading: true }
+          : collected && !collecting
+            ? { icon: BadgeCheck, title: "Coleta concluída", description: "Sua face foi coletada e cadastrada com sucesso.", loading: false }
+            : null;
+  const showStatus = statusView !== null;
+
+  useEffect(() => {
+    if (showStatus && (isReady || isStarting)) stopCamera();
+  }, [showStatus, isReady, isStarting, stopCamera]);
 
   useEffect(() => {
     if (operation?.status !== "COMPLETED" || user?.faceCollected || refreshedOperationRef.current === operation.operationId) return;
@@ -53,9 +81,15 @@ export function FaceEnrollment() {
   useEffect(() => () => requestRef.current?.abort(), []);
 
   function startCamera() {
+    setCaptureSession({ previousOperationId: operation?.operationId ?? null });
     requestKeyRef.current = null;
     mutation.reset();
     void openCamera();
+  }
+
+  function closeCamera() {
+    stopCamera();
+    setCaptureSession(null);
   }
 
   function sendPhoto() {
@@ -68,82 +102,84 @@ export function FaceEnrollment() {
 
   return (
     <ContentCard title="Coleta facial">
-      <div className="space-y-4">
-        <p className="text-sm font-medium text-slate-700" role="status">
-          {user?.faceCollected ? "Sua face já está coletada." : "Sua face ainda não foi coletada."}
-        </p>
-        <p className="text-sm leading-6 text-slate-600">
-          Posicione apenas seu rosto na câmera, em um ambiente iluminado. Tire uma
-          foto e confira a imagem antes de enviá-la para o cadastro facial.
-        </p>
-        <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-slate-100">
-          <video
-            ref={videoRef}
-            aria-label="Prévia da câmera"
-            autoPlay
-            className={`h-full w-full object-contain ${photo ? "hidden" : ""}`}
-            muted
-            onLoadedData={markReady}
-            playsInline
-          />
-          {previewUrl && (
-            // A imagem é um blob local, sem processamento ou upload automático.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img alt="Foto capturada para revisão" className="h-full w-full object-contain" src={previewUrl} />
-          )}
-          {!photo && !isReady && (
-            <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-slate-600" role="status">
-              {isStarting ? "Abrindo câmera…" : "Abra a câmera para tirar sua foto."}
+      <div className="space-y-3">
+        {statusView ? (
+          <div className="flex min-h-44 flex-col items-center justify-center px-2 py-4 text-center sm:px-4 sm:py-5" role="status">
+            <div className={`mb-3 flex size-12 items-center justify-center rounded-xl ${unknown ? "bg-amber-50 text-amber-600" : "bg-blue-50 text-blue-600"}`}>
+              <statusView.icon aria-hidden="true" className={`size-6 ${statusView.loading ? "motion-safe:animate-spin" : ""}`} strokeWidth={1.75} />
             </div>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-3 [&>button]:w-full sm:[&>button]:w-auto">
-          {photo ? (
-            <>
-              <Button isDisabled={busy || unknown} onPress={startCamera} variant="secondary">
-                Tirar outra foto
+            <h3 className="text-lg font-semibold text-slate-900">{statusView.title}</h3>
+            <p className="mt-1 max-w-md text-sm leading-5 text-slate-600">{statusView.description}</p>
+            {collected && !busy && !unknown && !checking && operation?.identifier && (
+              <p className="mt-3 max-w-full text-xs leading-5 text-slate-500">
+                Identificador do cadastro
+                <span className="mt-1 block break-all font-mono">{operation.identifier}</span>
+              </p>
+            )}
+            {(collected || unknown) && !busy && !checking && (
+              <Button className="mt-4" isDisabled={!canSend} onPress={startCamera}>
+                {unknown ? "Refazer coleta" : "Coletar novamente"}
               </Button>
-              <Button isDisabled={!canSend || mutation.isSuccess} onPress={sendPhoto}>
-                {mutation.isPending ? "Enviando foto…" : "Enviar foto"}
-              </Button>
-            </>
-          ) : (
-            <>
-              {!isReady && !isStarting && <Button isDisabled={!canSend} onPress={startCamera}>Abrir câmera</Button>}
-              {isReady && <Button onPress={() => void capturePhoto()}>Tirar foto</Button>}
-              {(isReady || isStarting) && (
-                <Button onPress={stopCamera} variant="secondary">Fechar câmera</Button>
-              )}
-            </>
-          )}
-        </div>
-        {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</p>}
-        {mutation.isError && !processing && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{getSendError(mutation.error)}</p>}
-        {canRegister && operationQuery.isPending && <p className="text-sm text-slate-600" role="status">Consultando seu último cadastro…</p>}
-        {processing && (
-          <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-800" role="status">
-            {operation?.status === "PENDING"
-              ? "Foto recebida. Aguardando o início do processamento…"
-              : "Estamos preparando seu cadastro facial. Você pode sair desta tela e acompanhar ao voltar."}
-          </p>
-        )}
-        {operation?.status === "COMPLETED" && (
-          <div className="space-y-1 rounded-lg bg-blue-50 p-3 text-sm text-blue-800" role="status">
-            <p>Cadastro facial concluído.</p>
-            <p className="break-all">Identificador: {operation.identifier}</p>
+            )}
           </div>
+        ) : (
+          <>
+            <p className="text-sm leading-5 text-slate-600">
+              Centralize o rosto em um ambiente iluminado e confira a foto antes de enviar.
+            </p>
+            <div className={`relative mx-auto aspect-video max-h-[28dvh] w-full max-w-md overflow-hidden rounded-lg bg-slate-100 ${isStarting || isReady || photo ? "" : "hidden"}`}>
+              <video
+                ref={videoRef}
+                aria-label="Prévia da câmera"
+                autoPlay
+                className={`h-full w-full object-contain ${photo ? "hidden" : ""}`}
+                muted
+                onLoadedData={markReady}
+                playsInline
+              />
+              {previewUrl && (
+                // A imagem é um blob local, sem processamento ou upload automático.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img alt="Foto capturada para revisão" className="h-full w-full object-contain" src={previewUrl} />
+              )}
+              {!photo && !isReady && (
+                <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-slate-600" role="status">
+                  {isStarting ? "Abrindo câmera…" : "Abra a câmera para tirar sua foto."}
+                </div>
+              )}
+            </div>
+            <div className="flex flex-wrap justify-center gap-2">
+              {photo ? (
+                <>
+                  <Button isDisabled={busy} onPress={startCamera} variant="secondary">
+                    Tirar outra foto
+                  </Button>
+                  <Button isDisabled={!canSend || mutation.isSuccess} onPress={sendPhoto}>
+                    {mutation.isPending ? "Enviando foto…" : "Enviar foto"}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  {!isReady && !isStarting && <Button isDisabled={!canSend} onPress={startCamera}>Abrir câmera</Button>}
+                  {isReady && <Button onPress={() => void capturePhoto()}>Tirar foto</Button>}
+                  {(isReady || isStarting) && (
+                    <Button onPress={closeCamera} variant="secondary">Fechar câmera</Button>
+                  )}
+                </>
+              )}
+            </div>
+            {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</p>}
+            <p className="text-sm leading-5 text-slate-500">
+              A foto só é enviada ao confirmar. Sem prova de vida.
+            </p>
+          </>
         )}
+        {mutation.isError && !processing && (!collected || collecting) && (!unknown || collecting) && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{getSendError(mutation.error)}</p>}
         {operation?.status === "FAILED" && (
           <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">
             {operation.errorCode === "FACE_PERMISSION_REVOKED"
               ? "O cadastro foi interrompido porque sua conta não tem mais permissão para cadastrar a face."
               : "A foto não foi aceita no processamento. Tire outra foto e tente novamente."}
-          </p>
-        )}
-        {unknown && (
-          <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status">
-            Não foi possível confirmar o resultado. O cadastro pode ter sido salvo.
-            Precisamos conferir o processamento antes de permitir outro envio.
           </p>
         )}
         {(operationQuery.isError || autoPaused) && (
@@ -156,14 +192,11 @@ export function FaceEnrollment() {
             </Button>
           </div>
         )}
-        {!canRegister && (
+        {!canRegister && !collected && (
           <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-800" role="status">
             Sua conta não tem permissão para cadastrar a face.
           </p>
         )}
-        <p className="text-sm leading-6 text-slate-500">
-          A foto só será enviada ao confirmar em Enviar foto. Esta coleta usa uma foto simples, sem prova de vida.
-        </p>
       </div>
     </ContentCard>
   );
