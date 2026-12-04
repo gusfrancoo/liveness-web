@@ -2,7 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { logout, type UserResponse } from "@/modules/auth/services/auth-service";
 
@@ -27,23 +27,56 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const { data: session, status, update } = useSession();
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [refreshError, setRefreshError] = useState<Error | null>(null);
+  const updateRef = useRef(update);
+  const refreshingRef = useRef(false);
+  const endingSessionRef = useRef(false);
+  const expiredAtRef = useRef<number | null>(null);
   const logoutMutation = useMutation({
     mutationFn: logout,
     retry: false,
     onSuccess: async () => {
       await queryClient.cancelQueries();
       queryClient.removeQueries();
-      setSessionExpired(false);
     },
   });
+  const { mutate: requestLogout, reset: resetLogout } = logoutMutation;
   const expiresAt = session?.expiresAt;
+
+  useEffect(() => {
+    updateRef.current = update;
+  }, [update]);
+
+  const endSession = useCallback((expired: boolean) => {
+    if (endingSessionRef.current) return;
+    endingSessionRef.current = true;
+    setSessionExpired(expired);
+    setRefreshError(null);
+    requestLogout(undefined, {
+      onSettled: () => { endingSessionRef.current = false; },
+    });
+  }, [requestLogout]);
+
+  const retryProfile = useCallback(() => {
+    if (refreshingRef.current || endingSessionRef.current) return;
+    refreshingRef.current = true;
+    resetLogout();
+    setRefreshError(null);
+    void updateRef.current()
+      .then((updatedSession) => {
+        // update() não limpa a sessão anterior quando recebe null.
+        if (updatedSession === null) endSession(true);
+      })
+      .catch(() => setRefreshError(new Error("Não foi possível atualizar seu perfil. Tente novamente.")))
+      .finally(() => { refreshingRef.current = false; });
+  }, [endSession, resetLogout]);
 
   useEffect(() => {
     if (!expiresAt) return;
     const checkExpiration = () => {
-      if (Date.now() >= expiresAt) {
-        setSessionExpired(true);
-        void update();
+      if (Date.now() >= expiresAt && expiredAtRef.current !== expiresAt) {
+        expiredAtRef.current = expiresAt;
+        endSession(true);
       }
     };
     const timeout = window.setTimeout(checkExpiration, Math.max(0, expiresAt - Date.now()));
@@ -54,26 +87,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("focus", checkExpiration);
       document.removeEventListener("visibilitychange", checkExpiration);
     };
-  }, [expiresAt, update]);
+  }, [expiresAt, endSession]);
 
   return (
     <AuthContext.Provider value={{
-      hasSession: status === "authenticated" && !sessionExpired,
+      hasSession: Boolean(session) && !sessionExpired,
       user: session?.error ? undefined : session?.user,
-      isLoading: status === "loading" || logoutMutation.isPending,
-      error: logoutMutation.error ?? (session?.error ? sessionErrors[session.error] : null),
+      isLoading: (!session && status === "loading") || logoutMutation.isPending,
+      error: logoutMutation.error ?? refreshError ?? (session?.error ? sessionErrors[session.error] : null),
       sessionExpired,
       startSession: () => {
         setSessionExpired(false);
-        logoutMutation.reset();
+        setRefreshError(null);
+        expiredAtRef.current = null;
+        resetLogout();
       },
       signOut: () => {
-        if (!logoutMutation.isPending) logoutMutation.mutate();
+        endSession(false);
       },
-      retryProfile: () => {
-        logoutMutation.reset();
-        void update();
-      },
+      retryProfile,
     }}>
       {children}
     </AuthContext.Provider>
