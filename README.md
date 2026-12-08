@@ -1,3 +1,5 @@
+# Prova de Vida — Web
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Face Privacy
@@ -59,7 +61,7 @@ A API Java deve estar em execução. Não é necessário habilitar cookies, Same
 ou `allowCredentials` no Java: as chamadas Next → Java usam Bearer e não dependem
 de CORS do navegador. Para configurar banco, chaves e administrador inicial, siga
 o README do projeto irmão
-`../portifolio-dev-api`. Não há cadastro público nem credenciais padrão.
+`../liveness-api`. Não há cadastro público nem credenciais padrão.
 
 ### Acesso local de revisão
 

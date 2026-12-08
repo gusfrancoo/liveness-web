@@ -30,10 +30,10 @@ function Brand() {
 
       <div className="min-w-0 leading-none">
         <p className="truncate text-[15px] font-semibold tracking-[-0.02em] text-slate-950">
-          CRM
+          Prova de Vida
         </p>
         <p className="mt-1 text-[10px] font-medium tracking-[0.16em] text-slate-400">
-          WORKSPACE
+          LIVENESS
         </p>
       </div>
     </div>

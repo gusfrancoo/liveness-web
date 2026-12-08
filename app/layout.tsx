@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "CRM Workspace",
-  description: "Uma experiência moderna para gestão de relacionamentos.",
+  title: "Prova de Vida",
+  description: "Aplicação de coleta facial e prova de vida.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
